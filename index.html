@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serce dla Ciebie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+
+:root{color-scheme:dark;--bg:#050106;--ink:#ffe3ec;--pink:#ff3d7f;--muted:#b07a8c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 50% 45%,#1a0610 0%,var(--bg) 62%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:pointer;touch-action:none}
+.words{position:fixed;left:0;right:0;bottom:clamp(56px,11vh,120px);text-align:center;pointer-events:none;padding:0 16px}
+.words h1{margin:0;font:400 clamp(40px,8vw,72px)/1.05 "Great Vibes",cursive;color:var(--ink);text-shadow:0 0 18px rgba(255,61,127,.75),0 0 42px rgba(255,61,127,.35);text-wrap:balance;opacity:0;animation:rise 2.4s 1s ease forwards}
+.words p{margin:.4em 0 0;font-size:13px;color:var(--muted);opacity:0;animation:rise 2s 2.6s ease forwards}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.edit{position:fixed;right:14px;bottom:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;opacity:.35;transition:opacity .3s}
+.edit:hover,.edit:focus-within{opacity:1}
+.edit button,.edit input{font:500 14px Inter,sans-serif;min-height:44px;border-radius:22px;border:1px solid rgba(255,61,127,.45);background:rgba(20,4,12,.7);color:var(--ink);padding:0 16px}
+.edit input{font-size:16px;width:min(62vw,240px);display:none}
+.edit.open input{display:block}
+.edit button:focus-visible,.edit input:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+</style>
+<canvas id="scene" aria-label="Animowane serce z różowych cząsteczek"></canvas>
+<div class="words"><h1 id="msg">Olcia</h1></div>
+<form class="edit" id="edit"><input id="name" maxlength="40" placeholder="np. Kocham Cię, Ola" aria-label="Twój napis"></form>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+const canvas = document.getElementById('scene');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+
+const msg = document.getElementById('msg'), form = document.getElementById('edit'), input = document.getElementById('name');
+const readHash = () => { try { const t = decodeURIComponent(location.hash.slice(1)).trim(); msg.textContent = t || 'Olcia'; } catch (e) {} };
+readHash(); addEventListener('hashchange', readHash);
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  if (!form.classList.contains('open')) { form.classList.add('open'); input.value = msg.textContent; input.focus(); document.getElementById('editBtn').textContent = 'Zapisz'; return; }
+  const v = input.value.trim() || 'Olcia';
+  msg.textContent = v; location.hash = encodeURIComponent(v);
+  form.classList.remove('open'); document.getElementById('editBtn').textContent = 'Zmień napis';
+});
+
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+
+
+const dot = document.createElement('canvas'); dot.width = dot.height = 64;
+const g = dot.getContext('2d'), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(.25, 'rgba(255,255,255,.8)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+const tex = new THREE.CanvasTexture(dot);
+
+
+const heart = t => [16 * Math.sin(t) ** 3, 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)];
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+const N = innerWidth < 600 ? 5000 : 8000;
+const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+const T = new Float32Array(N), S = new Float32Array(N), O = new Float32Array(N * 3), D = new Float32Array(N * 3);
+const c1 = new THREE.Color('#ff3d7f'), c2 = new THREE.Color('#ff9ec0'), c3 = new THREE.Color('#c2185b'), c = new THREE.Color();
+for (let i = 0; i < N; i++) {
+  T[i] = Math.random() * Math.PI * 2;
+  S[i] = (0.05 + Math.random() * 0.25) * (Math.random() < .5 ? 1 : -1);
+  const spread = Math.random() < .8 ? 0.9 : 2.2;          // gęsty rdzeń + delikatna mgiełka
+  O[i * 3] = gauss() * spread; O[i * 3 + 1] = gauss() * spread; O[i * 3 + 2] = gauss() * spread * 1.6;
+  const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1), r = 8 + Math.random() * 22;
+  D[i * 3] = Math.sin(b) * Math.cos(a) * r; D[i * 3 + 1] = Math.sin(b) * Math.sin(a) * r; D[i * 3 + 2] = Math.cos(b) * r;
+  const m = Math.random();
+  c.copy(m < .6 ? c1 : m < .85 ? c3 : c2).multiplyScalar(spread > 1 ? .55 : 1);
+  col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+}
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+const mat = new THREE.PointsMaterial({ size: 0.065, map: tex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+const points = new THREE.Points(geo, mat);
+
+const pulse = new THREE.Group(), spin = new THREE.Group();
+points.scale.setScalar(0.12); points.position.y = 0.25;
+pulse.add(points); spin.add(pulse); scene.add(spin);
+
+
+const SN = 500, sp = new Float32Array(SN * 3);
+for (let i = 0; i < SN * 3; i++) sp[i] = (Math.random() - .5) * 30;
+const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: .05, map: tex, color: '#ff8fb3', transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending }));
+scene.add(stars);
+
+
+const fx = { burst: 0 };
+if (!reduce) {
+  gsap.fromTo(spin.rotation, { y: 0 }, { y: Math.PI * 2, duration: 3, ease: 'power2.inOut', yoyo: true, repeat: -1, repeatDelay: .4 });
+  gsap.timeline({ repeat: -1, repeatDelay: .55 })
+    .to(pulse.scale, { x: 1.08, y: 1.08, z: 1.08, duration: .14, ease: 'power2.out' })
+    .to(pulse.scale, { x: 1, y: 1, z: 1, duration: .2, ease: 'power2.in' })
+    .to(pulse.scale, { x: 1.05, y: 1.05, z: 1.05, duration: .12, ease: 'power2.out' })
+    .to(pulse.scale, { x: 1, y: 1, z: 1, duration: .35, ease: 'power2.inOut' });
+}
+
+canvas.addEventListener('click', () => {
+  if (gsap.isTweening(fx)) return;
+  gsap.timeline().to(fx, { burst: 1, duration: .9, ease: 'power3.out' }).to(fx, { burst: 0, duration: 2.2, ease: 'power3.inOut' });
+});
+
+const tilt = { x: 0, y: 0 };
+addEventListener('pointermove', e => { tilt.x = (e.clientY / innerHeight - .5) * .5; tilt.y = (e.clientX / innerWidth - .5) * .5; });
+
+function resize() {
+  const w = innerWidth, h = innerHeight, asp = w / h;
+  renderer.setSize(w, h, false); camera.aspect = asp;
+  camera.position.z = Math.max(6, 5.6 / (1.155 * asp));     // na wąskim telefonie kamera się cofa
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let last = performance.now();
+function render(now) {
+  requestAnimationFrame(render);
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  const b = fx.burst;
+  for (let i = 0; i < N; i++) {
+    if (!reduce) T[i] += S[i] * dt;
+    const [x, y] = heart(T[i]), k = i * 3;
+    pos[k] = x + O[k] + D[k] * b;
+    pos[k + 1] = y + O[k + 1] + D[k + 1] * b;
+    pos[k + 2] = O[k + 2] + D[k + 2] * b;
+  }
+  geo.attributes.position.needsUpdate = true;
+  pulse.rotation.x += (tilt.x - pulse.rotation.x) * .05;
+  pulse.rotation.z += (-tilt.y * .3 - pulse.rotation.z) * .05;
+  stars.rotation.y += dt * .02;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(render);
+}
+</script>
+</body>
